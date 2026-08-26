@@ -394,7 +394,8 @@ li.item-row:last-child {
 .tracker-card .balance.pos {
   color: var(--green);
 }
-#txForm {
+#txForm,
+#debtForm {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
@@ -425,7 +426,8 @@ li.item-row:last-child {
   background: var(--rust);
   color: #fff;
 }
-#txAmount {
+#txAmount,
+#debtAmount {
   width: 110px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -433,7 +435,8 @@ li.item-row:last-child {
   font-family: "JetBrains Mono";
   font-size: 14px;
 }
-#txNote {
+#txNote,
+#debtPerson {
   flex: 1;
   min-width: 140px;
   border: 1px solid var(--line);
@@ -442,7 +445,17 @@ li.item-row:last-child {
   font-family: "PT Sans";
   font-size: 14px;
 }
-#txForm button[type="submit"] {
+#debtDate {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-family: "PT Sans";
+  font-size: 13px;
+  color: var(--ink);
+  background: #fff;
+}
+#txForm button[type="submit"],
+#debtForm button[type="submit"] {
   background: var(--brass);
   border: none;
   color: #fff;
@@ -452,7 +465,8 @@ li.item-row:last-child {
   cursor: pointer;
   font-family: "PT Sans";
 }
-#txForm button[type="submit"]:hover {
+#txForm button[type="submit"]:hover,
+#debtForm button[type="submit"]:hover {
   background: var(--brass-deep);
 }
 
@@ -513,6 +527,26 @@ table.tx-table td.note .tx-date {
   color: var(--ink-soft);
   font-style: italic;
   padding: 16px 4px;
+}
+
+.debt-table td.due-date {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.debt-table td.due-date.overdue {
+  color: var(--rust);
+  font-weight: 600;
+}
+.debt-table tr.paid-row {
+  opacity: 0.5;
+}
+.debt-table tr.paid-row td.note,
+.debt-table tr.paid-row td.amt,
+.debt-table tr.paid-row td.due-date {
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
 }
 
 .status {

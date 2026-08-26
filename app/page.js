@@ -10,6 +10,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  updateDoc,
   collection,
   addDoc,
   deleteDoc,
@@ -95,6 +96,10 @@ function fmtAmount(n) {
   return (n < 0 ? "\u2212" : "+") + s;
 }
 
+function fmtPlain(n) {
+  return n.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+}
+
 export default function Home() {
   const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState(null);
@@ -109,6 +114,11 @@ export default function Home() {
   const [currentSign, setCurrentSign] = useState(1);
   const [txAmount, setTxAmount] = useState("");
   const [txNote, setTxNote] = useState("");
+
+  const [debts, setDebts] = useState([]);
+  const [debtAmount, setDebtAmount] = useState("");
+  const [debtPerson, setDebtPerson] = useState("");
+  const [debtDate, setDebtDate] = useState(() => dateKey(new Date()));
 
   const dayTimer = useRef(null);
   const monthTimer = useRef(null);
@@ -194,6 +204,38 @@ export default function Home() {
     );
     return unsub;
   }, [user]);
+
+  // ---------- Live debts ----------
+  useEffect(() => {
+    if (!user) {
+      setDebts([]);
+      return;
+    }
+    const q = query(
+      collection(db, "users", user.uid, "debts"),
+      orderBy("date", "asc")
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setDebts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => flashStatus("ошибка синхронизации", 2000)
+    );
+    return unsub;
+  }, [user]);
+
+  // Once a debt is marked paid AND its date has passed, drop it from the
+  // database automatically — nothing to do with existing data, this only
+  // removes items that meet both conditions.
+  useEffect(() => {
+    if (!user || debts.length === 0) return;
+    const todayKey = dateKey(new Date());
+    const toRemove = debts.filter((d) => d.paid && d.date < todayKey);
+    toRemove.forEach((d) => {
+      deleteDoc(doc(db, "users", user.uid, "debts", d.id)).catch(() => {});
+    });
+  }, [debts, user]);
 
   // ---------- Save helpers ----------
   function commitDay(next) {
@@ -313,8 +355,44 @@ export default function Home() {
     }
   }
 
+  // ---------- Debts ----------
+  async function submitDebt(e) {
+    e.preventDefault();
+    const amount = parseFloat(debtAmount);
+    if (!amount || amount <= 0 || !debtDate) return;
+    try {
+      await addDoc(collection(db, "users", user.uid, "debts"), {
+        amount,
+        person: debtPerson.trim() || "\u2014",
+        date: debtDate,
+        paid: false,
+        createdAt: serverTimestamp(),
+      });
+      setDebtAmount("");
+      setDebtPerson("");
+    } catch (e2) {
+      flashStatus("ошибка сохранения", 2000);
+    }
+  }
+  async function toggleDebtPaid(id, paid) {
+    try {
+      await updateDoc(doc(db, "users", user.uid, "debts", id), { paid: !paid });
+    } catch (e) {
+      flashStatus("ошибка сохранения", 2000);
+    }
+  }
+  async function removeDebt(id) {
+    try {
+      await deleteDoc(doc(db, "users", user.uid, "debts", id));
+    } catch (e) {
+      flashStatus("ошибка удаления", 2000);
+    }
+  }
+
   const allThreeDone = dayState.three.every((it) => it.done);
   const balance = txs.reduce((sum, t) => sum + t.sign * t.amount, 0);
+  const todayKey = dateKey(new Date());
+  const totalOwed = debts.filter((d) => !d.paid).reduce((s, d) => s + d.amount, 0);
 
   // ---------- Render ----------
   if (authLoading) {
@@ -463,6 +541,85 @@ export default function Home() {
         <div className={`done-banner ${allThreeDone ? "show" : ""}`}>
           День выполнен &#10003; &mdash; все главные три сделаны
         </div>
+      </section>
+
+      <section className="card debts-card">
+        <h2>Долги и кредитные карты</h2>
+        <div className="balance neg">{fmtPlain(totalOwed)}</div>
+        <form id="debtForm" onSubmit={submitDebt}>
+          <input
+            id="debtAmount"
+            type="number"
+            step="any"
+            min="0"
+            placeholder="Сумма"
+            value={debtAmount}
+            onChange={(e) => setDebtAmount(e.target.value)}
+            required
+          />
+          <input
+            id="debtPerson"
+            type="text"
+            placeholder="Кому / какая карта"
+            value={debtPerson}
+            onChange={(e) => setDebtPerson(e.target.value)}
+            required
+          />
+          <input
+            id="debtDate"
+            type="date"
+            value={debtDate}
+            onChange={(e) => setDebtDate(e.target.value)}
+            required
+          />
+          <button type="submit">Добавить</button>
+        </form>
+        <table className="tx-table debt-table">
+          <thead>
+            <tr>
+              <th>Сумма</th>
+              <th>Кому / карта</th>
+              <th>Срок</th>
+              <th>Оплачено</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {debts.length === 0 ? (
+              <tr className="empty-row">
+                <td colSpan={5}>Пока нет записей</td>
+              </tr>
+            ) : (
+              debts.map((d) => {
+                const overdue = !d.paid && d.date < todayKey;
+                return (
+                  <tr key={d.id} className={d.paid ? "paid-row" : ""}>
+                    <td className="amt neg">{fmtPlain(d.amount)}</td>
+                    <td className="note">{d.person}</td>
+                    <td className={overdue ? "due-date overdue" : "due-date"}>
+                      {d.date}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className={`check ${d.paid ? "done" : ""}`}
+                        onClick={() => toggleDebtPaid(d.id, d.paid)}
+                        aria-label="Отметить оплаченным"
+                      >
+                        <CheckStamp done={d.paid} />
+                      </button>
+                    </td>
+                    <td>
+                      <button className="del-btn" onClick={() => removeDebt(d.id)}>
+                        &times;
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </section>
 
       <section className="card tracker-card">
